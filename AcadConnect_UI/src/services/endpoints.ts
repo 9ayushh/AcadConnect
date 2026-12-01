@@ -10,6 +10,7 @@ export const ENDPOINTS = {
   GROUPS: '/groups',
   MY_GROUP: '/groups/my-group',
   GROUP_BY_ID: (id: string) => `/groups/${id}`,
+  GROUP_MEMBERS: (id: string) => `/groups/${id}/members`,
   GROUP_JOIN: (id: string) => `/groups/${id}/join`,
   GROUP_LEAVE: (id: string) => `/groups/${id}/leave`,
   GROUP_INVITE: (id: string) => `/groups/${id}/invite`,
@@ -19,6 +20,7 @@ export const ENDPOINTS = {
   // Subgroups
   GROUP_SUBGROUPS: (groupId: string) => `/groups/${groupId}/subgroups`,
   SUBGROUP_BY_ID: (id: string) => `/subgroups/${id}`,
+  SUBGROUP_DELETE: (id: string) => `/subgroups/${id}`,
   SUBGROUP_MEMBERS: (id: string) => `/subgroups/${id}/members`,
   SUBGROUP_MEMBER_REMOVE: (id: string, userId: string) => `/subgroups/${id}/members/${userId}`,
 
@@ -59,5 +61,6 @@ export const ENDPOINTS = {
   // Admin / Users
   USERS: '/admin/users',
   USER_BY_ID: (id: string) => `/admin/users/${id}`,
+  USER_DELETE: (id: string) => `/admin/users/${id}`,
   DEPARTMENTS: '/admin/departments',
 };

@@ -1,17 +1,18 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { notificationService } from '../../services/notificationService';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Button } from '../../components/common/Button';
+import { Modal } from '../../components/common/Modal';
 import { Loader } from '../../components/common/Loader';
 import { EmptyState } from '../../components/common/EmptyState';
 import { formatDateTime } from '../../utils/formatters';
-import { Bell, Check, ExternalLink } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import toast from 'react-hot-toast';
+import { NotificationItem } from '../../types';
+import { Bell, Check, Eye } from 'lucide-react';
 
 export const NotificationsPage: React.FC = () => {
   const queryClient = useQueryClient();
+  const [selectedNotice, setSelectedNotice] = useState<NotificationItem | null>(null);
 
   const { data: notifications, isLoading } = useQuery({
     queryKey: ['notifications'],
@@ -24,6 +25,13 @@ export const NotificationsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
+
+  const handleOpenNotice = (n: NotificationItem) => {
+    setSelectedNotice(n);
+    if (!n.isRead) {
+      markReadMutation.mutate(n.id);
+    }
+  };
 
   if (isLoading) {
     return <Loader size="lg" label="Loading notifications..." />;
@@ -41,10 +49,11 @@ export const NotificationsPage: React.FC = () => {
           {notifications.map((n) => (
             <div
               key={n.id}
-              className={`p-4 rounded-xl border transition-all flex items-start gap-4 ${
+              onClick={() => handleOpenNotice(n)}
+              className={`p-4 rounded-xl border transition-all flex items-start gap-4 cursor-pointer hover:shadow-xs ${
                 n.isRead
-                  ? 'bg-white border-slate-200 text-slate-700'
-                  : 'bg-indigo-50/50 border-indigo-200 text-slate-900 shadow-2xs'
+                  ? 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                  : 'bg-indigo-50/50 border-indigo-200 text-slate-900 shadow-2xs hover:border-indigo-300'
               }`}
             >
               <div
@@ -60,23 +69,28 @@ export const NotificationsPage: React.FC = () => {
                   <h4 className="text-sm font-bold leading-snug">{n.title}</h4>
                   <span className="text-[11px] text-slate-400">{formatDateTime(n.createdAt)}</span>
                 </div>
-                <p className="mt-1 text-xs text-slate-600 leading-relaxed">{n.message}</p>
+                <p className="mt-1 text-xs text-slate-600 leading-relaxed line-clamp-2">{n.message}</p>
 
                 <div className="mt-3 flex items-center gap-3">
-                  {n.link && (
-                    <Link
-                      to={n.link}
-                      className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1"
-                    >
-                      <span>View details</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </Link>
-                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenNotice(n);
+                    }}
+                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>View details</span>
+                  </button>
 
                   {!n.isRead && (
                     <button
                       type="button"
-                      onClick={() => markReadMutation.mutate(n.id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        markReadMutation.mutate(n.id);
+                      }}
                       className="text-xs text-slate-500 hover:text-slate-700 inline-flex items-center gap-1"
                     >
                       <Check className="w-3 h-3 text-emerald-600" />
@@ -94,6 +108,34 @@ export const NotificationsPage: React.FC = () => {
           description="You're all caught up! When updates arrive, they will appear here."
         />
       )}
+
+      {/* Pop up panel modal displaying notification details & message */}
+      <Modal
+        isOpen={!!selectedNotice}
+        onClose={() => setSelectedNotice(null)}
+        title={selectedNotice?.title}
+        maxWidth="md"
+        footer={
+          <Button variant="primary" size="sm" onClick={() => setSelectedNotice(null)}>
+            Close
+          </Button>
+        }
+      >
+        {selectedNotice && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-xs text-slate-500 pb-3 border-b border-slate-100">
+              <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold uppercase text-[10px]">
+                {selectedNotice.type || 'Notice'}
+              </span>
+              <span>{formatDateTime(selectedNotice.createdAt)}</span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-800 leading-relaxed whitespace-pre-line">
+              {selectedNotice.message}
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

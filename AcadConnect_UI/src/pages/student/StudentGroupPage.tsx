@@ -12,7 +12,7 @@ import { Input } from '../../components/common/Input';
 import { Loader } from '../../components/common/Loader';
 import { EmptyState } from '../../components/common/EmptyState';
 import { useAuth } from '../../context/AuthContext';
-import { Plus, LogOut, Users, GraduationCap, ShieldAlert } from 'lucide-react';
+import { Plus, LogOut, Trash2, Users, GraduationCap, ShieldAlert } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { createSubgroupSchema, CreateSubgroupFormData } from '../../utils/validators';
@@ -23,6 +23,8 @@ export const StudentGroupPage: React.FC = () => {
   const { user } = useAuth();
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isLeaveDialogOpen, setIsLeaveDialogOpen] = useState(false);
+  const [isDeleteSubgroupDialogOpen, setIsDeleteSubgroupDialogOpen] = useState(false);
+  const [memberToRemove, setMemberToRemove] = useState<{ userId: string; name: string } | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['myGroup'],
@@ -48,6 +50,33 @@ export const StudentGroupPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['myGroup'] });
       toast.success('You have left the group.');
       setIsLeaveDialogOpen(false);
+    },
+  });
+
+  const removeSubgroupMemberMutation = useMutation({
+    mutationFn: (member: { userId: string; name: string }) =>
+      groupService.removeSubgroupMember(data?.subgroup?.id || '', member.userId),
+    onSuccess: (_response, member) => {
+      queryClient.invalidateQueries({ queryKey: ['myGroup'] });
+      toast.success(`${member.name} was removed from the subgroup.`);
+      setMemberToRemove(null);
+    },
+    onError: (err: unknown) => {
+      toast.error((err as { message?: string })?.message || 'Failed to remove subgroup member.');
+    },
+  });
+
+  const deleteSubgroupMutation = useMutation({
+    mutationFn: () => groupService.deleteSubgroup(data?.subgroup?.id || ''),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['myGroup'] });
+      queryClient.invalidateQueries({ queryKey: ['teacherGroups'] });
+      queryClient.invalidateQueries({ queryKey: ['groupSubgroups', data?.mainGroup.id] });
+      toast.success('Your subgroup has been permanently deleted.');
+      setIsDeleteSubgroupDialogOpen(false);
+    },
+    onError: (err: unknown) => {
+      toast.error((err as { message?: string })?.message || 'Failed to delete subgroup.');
     },
   });
 
@@ -134,7 +163,7 @@ export const StudentGroupPage: React.FC = () => {
           <div>
             <h3 className="text-lg font-bold text-slate-900">My Project Subgroup</h3>
             <p className="text-xs text-slate-500">
-              Subgroups are limited to a maximum of 3 students (§0, §14).
+              You can lead one subgroup at a time, with up to 3 students. Delete it before creating another.
             </p>
           </div>
           {!subgroup && (
@@ -154,8 +183,30 @@ export const StudentGroupPage: React.FC = () => {
             <div className="lg:col-span-2 space-y-6">
               <SubgroupCard subgroup={subgroup} />
               <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
-                <h4 className="text-sm font-bold text-slate-900 mb-3">Subgroup Members</h4>
-                <MemberList members={subgroup.members} />
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h4 className="text-sm font-bold text-slate-900">Subgroup Members</h4>
+                  {subgroup.creatorId === user?.id && (
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => setIsDeleteSubgroupDialogOpen(true)}
+                      icon={<Trash2 className="w-4 h-4" />}
+                    >
+                      Delete Subgroup
+                    </Button>
+                  )}
+                </div>
+                <MemberList
+                  members={subgroup.members}
+                  leaderId={subgroup.creatorId}
+                  canRemove={subgroup.creatorId === user?.id}
+                  onRemoveMember={(userId) => {
+                    const member = subgroup.members.find((item) => item.userId === userId);
+                    if (member) {
+                      setMemberToRemove({ userId: member.userId, name: member.name });
+                    }
+                  }}
+                />
               </div>
             </div>
 
@@ -220,6 +271,10 @@ export const StudentGroupPage: React.FC = () => {
             {...register('name')}
           />
 
+          <p className="text-xs text-slate-500">
+            You must already belong to this main group, and every teammate must be an active student in the same group.
+          </p>
+
           <div className="space-y-1.5">
             <label className="block text-sm font-medium text-slate-700">Project Description</label>
             <textarea
@@ -276,6 +331,28 @@ export const StudentGroupPage: React.FC = () => {
         confirmLabel="Leave Group"
         variant="danger"
         loading={leaveGroupMutation.isPending}
+      />
+      <ConfirmDialog
+        isOpen={memberToRemove !== null}
+        onClose={() => setMemberToRemove(null)}
+        onConfirm={() => {
+          if (memberToRemove) {
+            removeSubgroupMemberMutation.mutate(memberToRemove);
+          }
+        }}
+        title="Remove subgroup member?"
+        message={memberToRemove ? `${memberToRemove.name} will be removed from this project subgroup.` : ''}
+        confirmLabel="Remove Member"
+        loading={removeSubgroupMemberMutation.isPending}
+      />
+      <ConfirmDialog
+        isOpen={isDeleteSubgroupDialogOpen}
+        onClose={() => setIsDeleteSubgroupDialogOpen(false)}
+        onConfirm={() => deleteSubgroupMutation.mutate()}
+        title="Delete subgroup permanently?"
+        message="This deletes the subgroup and its project submissions, messages, and shared resources. You can create another subgroup afterward."
+        confirmLabel="Delete Subgroup"
+        loading={deleteSubgroupMutation.isPending}
       />
     </div>
   );

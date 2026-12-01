@@ -1,6 +1,6 @@
 import api from './api';
 import { ENDPOINTS } from './endpoints';
-import { MainGroup, Subgroup } from '../types';
+import { MainGroup, Subgroup, SubgroupMember } from '../types';
 import { CreateMainGroupFormData, CreateSubgroupFormData } from '../utils/validators';
 
 export interface MyGroupResponse {
@@ -27,6 +27,11 @@ export const groupService = {
 
   async getGroupById(id: string): Promise<MainGroup> {
     const res = await api.get<MainGroup>(ENDPOINTS.GROUP_BY_ID(id));
+    return res.data;
+  },
+
+  async getGroupMembers(id: string): Promise<SubgroupMember[]> {
+    const res = await api.get<SubgroupMember[]>(ENDPOINTS.GROUP_MEMBERS(id));
     return res.data;
   },
 
@@ -58,6 +63,10 @@ export const groupService = {
   async getSubgroupById(id: string): Promise<Subgroup> {
     const res = await api.get<Subgroup>(ENDPOINTS.SUBGROUP_BY_ID(id));
     return res.data;
+  },
+
+  async deleteSubgroup(id: string): Promise<void> {
+    await api.delete(ENDPOINTS.SUBGROUP_DELETE(id));
   },
 
   async removeSubgroupMember(subgroupId: string, userId: string): Promise<{ message: string }> {

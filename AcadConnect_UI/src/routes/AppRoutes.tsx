@@ -136,6 +136,10 @@ export const AppRoutes: React.FC = () => {
           }
         />
         <Route
+          path="/student/overview"
+          element={<Navigate to="/student/announcements" replace />}
+        />
+        <Route
           path="/student/resources"
           element={
             <RoleRoute allowedRoles={['STUDENT']}>

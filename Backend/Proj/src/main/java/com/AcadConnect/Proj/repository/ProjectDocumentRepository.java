@@ -9,5 +9,6 @@ import java.util.List;
 @Repository
 public interface ProjectDocumentRepository extends JpaRepository<ProjectDocument, Long> {
     List<ProjectDocument> findByProjectId(Long projectId);
+    List<ProjectDocument> findByUploadedById(Long uploadedById);
 }
 

@@ -14,6 +14,7 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
     List<Submission> findByProjectId(Long projectId);
     List<Submission> findByGroupId(Long groupId);
     List<Submission> findByAssignmentId(Long assignmentId);
+    List<Submission> findBySubmittedById(Long submittedById);
     List<Submission> findByStatus(SubmissionStatusType status);
 
     @Query("SELECT s FROM Submission s JOIN s.group g JOIN g.members m WHERE m.student.id = :studentId")

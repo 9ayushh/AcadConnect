@@ -8,6 +8,7 @@ import java.util.List;
 
 @Repository
 public interface ResourceRepository extends JpaRepository<Resource, Long> {
+    List<Resource> findBySharedById(Long sharedById);
     List<Resource> findByMainGroupIdOrderByCreatedAtDesc(Long mainGroupId);
     List<Resource> findBySubgroupIdOrderByCreatedAtDesc(Long subgroupId);
 }

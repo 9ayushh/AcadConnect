@@ -10,38 +10,42 @@ interface QuickStatsProps {
 }
 
 export const QuickStats: React.FC<QuickStatsProps> = ({
-  activeProjectTitle = 'Major Capstone',
-  submissionStatus = 'Submitted',
-  memberCount = 3,
-  upcomingDue = 'Nov 15',
+  activeProjectTitle = 'None',
+  submissionStatus = 'None',
+  memberCount = 0,
+  upcomingDue = 'None',
 }) => {
+  const hasProject = activeProjectTitle && activeProjectTitle !== 'None';
+  const hasSub = submissionStatus && submissionStatus !== 'None';
+  const hasDeadline = upcomingDue && upcomingDue !== 'None';
+
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
       <StatCard
         label="Active Project"
-        value="1 Project"
-        description={activeProjectTitle}
+        value={hasProject ? '1 Project' : '0 Projects'}
+        description={hasProject ? activeProjectTitle : 'No Active Project'}
         icon={<FolderGit2 className="w-5 h-5" />}
       />
       <StatCard
         label="Submission Status"
-        value={submissionStatus}
-        description="Sprint 3 Deliverable"
+        value={hasSub ? submissionStatus : 'No Submissions'}
+        description={hasSub ? 'Latest Submissions' : '0 Submitted Deliverables'}
         icon={<CheckCircle2 className="w-5 h-5" />}
         trendType={submissionStatus === 'Approved' ? 'positive' : 'neutral'}
       />
       <StatCard
         label="Group Members"
-        value={`${memberCount} / 3`}
-        description="Subgroup Capacity Filled"
+        value={`${memberCount} Member${memberCount === 1 ? '' : 's'}`}
+        description={memberCount > 0 ? 'Subgroup Capacity' : 'No Group Assigned'}
         icon={<Users className="w-5 h-5" />}
       />
       <StatCard
         label="Next Deadline"
-        value={upcomingDue}
-        description="Prototype Review"
+        value={hasDeadline ? upcomingDue : 'No Deadlines'}
+        description={hasDeadline ? 'Scheduled Due Date' : '0 Pending Deadlines'}
         icon={<AlertCircle className="w-5 h-5 text-amber-600" />}
-        trend="Due Soon"
+        trend={hasDeadline ? 'Due Soon' : undefined}
         trendType="negative"
       />
     </div>

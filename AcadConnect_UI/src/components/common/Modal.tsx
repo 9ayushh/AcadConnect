@@ -23,6 +23,9 @@ export const Modal: React.FC<ModalProps> = ({
 }) => {
   const modalRef = useRef<HTMLDivElement>(null);
   const previouslyFocusedElement = useRef<HTMLElement | null>(null);
+  const hasFocusedRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (isOpen) {
@@ -31,28 +34,33 @@ export const Modal: React.FC<ModalProps> = ({
 
       const handleKeyDown = (e: KeyboardEvent) => {
         if (e.key === 'Escape') {
-          onClose();
+          onCloseRef.current();
         }
       };
       window.addEventListener('keydown', handleKeyDown);
 
-      // Focus first actionable element
-      setTimeout(() => {
-        const focusable = modalRef.current?.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        );
-        if (focusable && focusable.length > 0) {
-          focusable[0].focus();
-        }
-      }, 50);
+      // Only auto-focus once when the modal opens, NEVER re-focus when typing in inputs
+      if (!hasFocusedRef.current) {
+        hasFocusedRef.current = true;
+        setTimeout(() => {
+          const firstInput = modalRef.current?.querySelector<HTMLElement>(
+            'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])'
+          );
+          if (firstInput) {
+            firstInput.focus();
+          }
+        }, 50);
+      }
 
       return () => {
         window.removeEventListener('keydown', handleKeyDown);
         document.body.style.overflow = 'unset';
         previouslyFocusedElement.current?.focus();
       };
+    } else {
+      hasFocusedRef.current = false;
     }
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   const maxWidthClasses = {
     sm: 'max-w-sm',

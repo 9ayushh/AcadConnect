@@ -36,6 +36,7 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final UserMapper userMapper;
     private final AuditLogService auditLogService;
+    private final UserDeletionService userDeletionService;
 
     @Transactional(readOnly = true)
     public List<UserResponse> getAllUsers() {
@@ -159,6 +160,11 @@ public class UserService {
             auditLogService.logAction(user, "UPDATE_USER_STATUS", "USER", user.getId(), "Account status set to " + request.getStatus());
         }
         return userMapper.toResponse(user);
+    }
+
+    @Transactional
+    public void deleteUser(Long id, Long adminId) {
+        userDeletionService.deleteUser(id, adminId);
     }
 }
 

@@ -35,6 +35,7 @@ public class GroupService {
     private final GroupMemberRepository groupMemberRepository;
     private final UserRepository userRepository;
     private final AuditLogService auditLogService;
+    private final SubgroupDeletionService subgroupDeletionService;
 
     @Transactional(readOnly = true)
     public MyGroupResponse getMyGroup(User user) {
@@ -92,6 +93,41 @@ public class GroupService {
         ProjectGroup group = groupRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Group not found with id: " + id));
         return mapToGroupResponse(group);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SubgroupMemberResponse> getGroupMembers(Long groupId, User user) {
+        ProjectGroup group = groupRepository.findById(groupId)
+                .orElseThrow(() -> new ResourceNotFoundException("Group not found"));
+        if (group.getParentGroup() != null) {
+            throw new BusinessRuleException("Student lists are available for main groups only");
+        }
+        if (user.getRole() != RoleType.ADMIN
+                && (user.getRole() != RoleType.TEACHER
+                || group.getTeacher() == null
+                || !group.getTeacher().getId().equals(user.getId()))) {
+            throw new UnauthorizedAccessException("You do not have permission to view this group's students");
+        }
+
+        return groupMemberRepository.findByGroupIdAndMembershipStatus(groupId, MembershipStatus.ACTIVE).stream()
+                .filter(member -> member.getStudent().getRole() == RoleType.STUDENT
+                        && member.getStudent().getAccountStatus() == AccountStatus.ACTIVE)
+                .map(member -> {
+                    User student = member.getStudent();
+                    StudentProfile profile = student.getStudentProfile();
+                    return SubgroupMemberResponse.builder()
+                            .id(String.valueOf(member.getId()))
+                            .userId(String.valueOf(student.getId()))
+                            .name(student.getFullName())
+                            .email(student.getEmail())
+                            .rollNumber(profile != null ? profile.getRollNumber() : null)
+                            .department(student.getDepartment() != null ? student.getDepartment().getDepartmentName() : null)
+                            .joinedAt(member.getJoinedAt() != null
+                                    ? member.getJoinedAt().format(DateTimeFormatter.ISO_DATE_TIME)
+                                    : null)
+                            .build();
+                })
+                .collect(Collectors.toList());
     }
 
     @Transactional
@@ -168,6 +204,7 @@ public class GroupService {
         for (ProjectGroup sub : subgroups) {
             groupMemberRepository.findByGroupIdAndStudentId(sub.getId(), user.getId())
                     .ifPresent(groupMemberRepository::delete);
+            subgroupDeletionService.deleteIfEmpty(sub.getId());
         }
 
         auditLogService.logAction(user, "LEAVE_GROUP", "GROUP", groupId, "User left group");
@@ -189,6 +226,17 @@ public class GroupService {
     public SubgroupResponse createSubgroup(Long mainGroupId, CreateSubgroupRequest request, User user) {
         ProjectGroup mainGroup = groupRepository.findById(mainGroupId)
                 .orElseThrow(() -> new ResourceNotFoundException("Main group not found with id: " + mainGroupId));
+        if (mainGroup.getParentGroup() != null || !Boolean.TRUE.equals(mainGroup.getIsActive())) {
+            throw new BusinessRuleException("Subgroups can only be created under an active main group");
+        }
+        if (user.getRole() != RoleType.STUDENT
+                || !groupMemberRepository.existsByGroupIdAndStudentIdAndMembershipStatus(
+                mainGroupId, user.getId(), MembershipStatus.ACTIVE)) {
+            throw new UnauthorizedAccessException("Join the main group before creating a subgroup");
+        }
+        if (groupRepository.existsByLeaderStudentId(user.getId())) {
+            throw new BusinessRuleException("Delete your existing subgroup before creating another one");
+        }
 
         // Enforce maximum 3 members per subgroup (LLD §5.2, §12)
         Set<String> emails = new LinkedHashSet<>();
@@ -223,19 +271,16 @@ public class GroupService {
 
         subgroup = groupRepository.save(subgroup);
 
-        // Add creator and invited members
+        // Add the creator and students who already belong to this main group.
         for (String email : emails) {
-            Optional<User> uOpt = userRepository.findByEmailIgnoreCase(email);
-            User memberUser = uOpt.orElseGet(() -> {
-                User dummy = User.builder()
-                        .fullName(email.split("@")[0])
-                        .email(email)
-                        .password("Default@123")
-                        .role(RoleType.STUDENT)
-                        .accountStatus(AccountStatus.ACTIVE)
-                        .build();
-                return userRepository.save(dummy);
-            });
+            User memberUser = userRepository.findByEmailIgnoreCase(email)
+                    .orElseThrow(() -> new BusinessRuleException("All subgroup members must already have an account and belong to the main group"));
+            if (memberUser.getRole() != RoleType.STUDENT
+                    || memberUser.getAccountStatus() != AccountStatus.ACTIVE
+                    || !groupMemberRepository.existsByGroupIdAndStudentIdAndMembershipStatus(
+                    mainGroupId, memberUser.getId(), MembershipStatus.ACTIVE)) {
+                throw new BusinessRuleException("All subgroup members must be active students in the main group");
+            }
 
             GroupMember member = GroupMember.builder()
                     .group(subgroup)
@@ -273,14 +318,46 @@ public class GroupService {
         ProjectGroup subgroup = groupRepository.findById(subgroupId)
                 .orElseThrow(() -> new ResourceNotFoundException("Subgroup not found"));
 
-        groupMemberRepository.findByGroupIdAndStudentId(subgroupId, studentId)
-                .ifPresent(groupMemberRepository::delete);
+        if (subgroup.getLeaderStudent() == null || !subgroup.getLeaderStudent().getId().equals(user.getId())) {
+            throw new UnauthorizedAccessException("Only the subgroup leader can remove members");
+        }
+        if (subgroup.getLeaderStudent().getId().equals(studentId)) {
+            throw new BusinessRuleException("The subgroup leader cannot remove themselves");
+        }
+
+        GroupMember member = groupMemberRepository.findByGroupIdAndStudentId(subgroupId, studentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Subgroup member not found"));
+        subgroup.getMembers().remove(member);
+        groupMemberRepository.delete(member);
+        subgroupDeletionService.deleteIfEmpty(subgroupId);
 
         auditLogService.logAction(user, "REMOVE_SUBGROUP_MEMBER", "SUBGROUP", subgroupId, "Removed member " + studentId);
     }
 
+    @Transactional
+    public void deleteSubgroup(Long subgroupId, User user) {
+        ProjectGroup subgroup = groupRepository.findById(subgroupId)
+                .orElseThrow(() -> new ResourceNotFoundException("Subgroup not found"));
+        if (subgroup.getParentGroup() == null) {
+            throw new BusinessRuleException("Only a subgroup can be deleted from this screen");
+        }
+        if (subgroup.getLeaderStudent() == null || !subgroup.getLeaderStudent().getId().equals(user.getId())) {
+            throw new UnauthorizedAccessException("Only the subgroup leader can delete the subgroup");
+        }
+
+        String subgroupName = subgroup.getGroupName();
+        subgroupDeletionService.deleteSubgroup(subgroup);
+        auditLogService.logAction(user, "DELETE_SUBGROUP", "SUBGROUP", subgroupId, "Deleted subgroup: " + subgroupName);
+    }
+
     public GroupResponse mapToGroupResponse(ProjectGroup g) {
-        int membersCount = g.getMembers() != null ? g.getMembers().size() : 0;
+        int membersCount = g.getMembers() != null
+                ? (int) g.getMembers().stream()
+                .filter(member -> member.getMembershipStatus() == MembershipStatus.ACTIVE
+                        && member.getStudent().getRole() == RoleType.STUDENT
+                        && member.getStudent().getAccountStatus() == AccountStatus.ACTIVE)
+                .count()
+                : 0;
         int subCount = g.getSubgroups() != null ? g.getSubgroups().size() : 0;
 
         return GroupResponse.builder()

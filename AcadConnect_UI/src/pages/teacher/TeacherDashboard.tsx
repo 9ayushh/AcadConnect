@@ -83,7 +83,7 @@ export const TeacherDashboard: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           label="Total Students"
-          value={groups?.reduce((acc, g) => acc + g.memberCount, 0) || 12}
+          value={groups?.reduce((acc, g) => acc + (g.memberCount || 0), 0) ?? 0}
           description="Enrolled in your sections"
           icon={<Users className="w-5 h-5" />}
         />

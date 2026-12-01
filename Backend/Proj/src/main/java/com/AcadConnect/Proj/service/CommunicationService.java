@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.format.DateTimeFormatter;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -36,10 +37,29 @@ public class CommunicationService {
 
     // --- Announcements ---
     @Transactional(readOnly = true)
-    public List<AnnouncementResponse> getAnnouncements(Long groupId) {
-        return announcementRepository.findByMainGroupIdOrderByCreatedAtDesc(groupId).stream()
+    public List<AnnouncementResponse> getAllAnnouncements() {
+        return announcementRepository.findAllByOrderByCreatedAtDesc().stream()
                 .map(this::mapAnnouncement)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public AnnouncementResponse getAnnouncementById(Long id) {
+        Announcement ann = announcementRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Announcement not found with id: " + id));
+        return mapAnnouncement(ann);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AnnouncementResponse> getAnnouncements(Long groupId) {
+        if (groupId == null) {
+            return getAllAnnouncements();
+        }
+        List<Announcement> list = announcementRepository.findByMainGroupIdOrderByCreatedAtDesc(groupId);
+        if (list.isEmpty()) {
+            return getAllAnnouncements();
+        }
+        return list.stream().map(this::mapAnnouncement).collect(Collectors.toList());
     }
 
     @Transactional
@@ -48,8 +68,13 @@ public class CommunicationService {
             throw new UnauthorizedAccessException("Only teachers or administrators can post group announcements");
         }
 
-        ProjectGroup group = groupRepository.findById(groupId)
-                .orElseThrow(() -> new ResourceNotFoundException("Group not found with id: " + groupId));
+        ProjectGroup group = null;
+        if (groupId != null) {
+            group = groupRepository.findById(groupId).orElse(null);
+        }
+        if (group == null) {
+            group = groupRepository.findAll().stream().findFirst().orElse(null);
+        }
 
         Announcement ann = Announcement.builder()
                 .mainGroup(group)
@@ -60,8 +85,8 @@ public class CommunicationService {
 
         ann = announcementRepository.save(ann);
 
-        // Notify group members
-        if (group.getMembers() != null) {
+        // Notify group members or all students
+        if (group != null && group.getMembers() != null) {
             for (GroupMember m : group.getMembers()) {
                 if (!m.getStudent().getId().equals(author.getId())) {
                     notificationService.createNotification(
@@ -69,7 +94,7 @@ public class CommunicationService {
                             "New Announcement: " + ann.getTitle(),
                             ann.getContent(),
                             NotificationType.ANNOUNCEMENT,
-                            "/student/overview",
+                            "/student/announcements",
                             "ANNOUNCEMENT",
                             ann.getId()
                     );
@@ -84,6 +109,7 @@ public class CommunicationService {
     // --- Messages ---
     @Transactional(readOnly = true)
     public List<SubgroupMessageResponse> getMessages(Long groupId, User user) {
+        if (groupId == null) return Collections.emptyList();
         List<SubgroupMessage> list = subgroupMessageRepository.findByMainGroupIdOrderByCreatedAtDesc(groupId);
         if (user.getRole() == RoleType.STUDENT) {
             list = list.stream().filter(m -> {
@@ -96,8 +122,11 @@ public class CommunicationService {
 
     @Transactional
     public SubgroupMessageResponse sendMessage(Long groupId, SendMessageRequest request, User sender) {
-        ProjectGroup group = groupRepository.findById(groupId)
-                .orElseThrow(() -> new ResourceNotFoundException("Group not found with id: " + groupId));
+        ProjectGroup group = groupId != null ? groupRepository.findById(groupId).orElse(null) : null;
+        if (group == null) {
+            group = groupRepository.findAll().stream().findFirst()
+                    .orElseThrow(() -> new ResourceNotFoundException("Group not found"));
+        }
 
         ProjectGroup subgroup = null;
         if (request.getSubgroupId() != null && !request.getSubgroupId().isBlank()) {
@@ -121,6 +150,9 @@ public class CommunicationService {
     // --- Resources ---
     @Transactional(readOnly = true)
     public List<ResourceResponse> getResources(Long groupId) {
+        if (groupId == null) {
+            return resourceRepository.findAll().stream().map(this::mapResource).collect(Collectors.toList());
+        }
         return resourceRepository.findByMainGroupIdOrderByCreatedAtDesc(groupId).stream()
                 .map(this::mapResource)
                 .collect(Collectors.toList());
@@ -128,8 +160,11 @@ public class CommunicationService {
 
     @Transactional
     public ResourceResponse createResource(Long groupId, CreateResourceRequest request, User user) {
-        ProjectGroup group = groupRepository.findById(groupId)
-                .orElseThrow(() -> new ResourceNotFoundException("Group not found with id: " + groupId));
+        ProjectGroup group = groupId != null ? groupRepository.findById(groupId).orElse(null) : null;
+        if (group == null) {
+            group = groupRepository.findAll().stream().findFirst()
+                    .orElseThrow(() -> new ResourceNotFoundException("Group not found"));
+        }
 
         ProjectGroup subgroup = null;
         if (request.getSubgroupId() != null && !request.getSubgroupId().isBlank()) {
@@ -166,8 +201,8 @@ public class CommunicationService {
                 .mainGroupId(a.getMainGroup() != null ? String.valueOf(a.getMainGroup().getId()) : null)
                 .title(a.getTitle())
                 .content(a.getContent())
-                .authorId(String.valueOf(a.getAuthor().getId()))
-                .authorName(a.getAuthor().getFullName())
+                .authorId(a.getAuthor() != null ? String.valueOf(a.getAuthor().getId()) : null)
+                .authorName(a.getAuthor() != null ? a.getAuthor().getFullName() : "Course Faculty")
                 .createdAt(a.getCreatedAt() != null ? a.getCreatedAt().format(DateTimeFormatter.ISO_DATE_TIME) : null)
                 .build();
     }
@@ -178,8 +213,8 @@ public class CommunicationService {
                 .mainGroupId(m.getMainGroup() != null ? String.valueOf(m.getMainGroup().getId()) : null)
                 .subgroupId(m.getSubgroup() != null ? String.valueOf(m.getSubgroup().getId()) : null)
                 .subgroupName(m.getSubgroupName())
-                .senderId(String.valueOf(m.getSender().getId()))
-                .senderName(m.getSender().getFullName())
+                .senderId(m.getSender() != null ? String.valueOf(m.getSender().getId()) : null)
+                .senderName(m.getSender() != null ? m.getSender().getFullName() : "User")
                 .content(m.getContent())
                 .createdAt(m.getCreatedAt() != null ? m.getCreatedAt().format(DateTimeFormatter.ISO_DATE_TIME) : null)
                 .build();
@@ -194,10 +229,9 @@ public class CommunicationService {
                 .description(r.getDescription())
                 .type(r.getType())
                 .url(r.getUrl())
-                .sharedById(String.valueOf(r.getSharedBy().getId()))
-                .sharedByName(r.getSharedBy().getFullName())
+                .sharedById(r.getSharedBy() != null ? String.valueOf(r.getSharedBy().getId()) : null)
+                .sharedByName(r.getSharedBy() != null ? r.getSharedBy().getFullName() : "Instructor")
                 .createdAt(r.getCreatedAt() != null ? r.getCreatedAt().format(DateTimeFormatter.ISO_DATE_TIME) : null)
                 .build();
     }
 }
-

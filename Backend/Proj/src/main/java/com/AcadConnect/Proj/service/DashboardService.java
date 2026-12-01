@@ -32,7 +32,7 @@ public class DashboardService {
     @Transactional(readOnly = true)
     public StudentDashboardResponse getStudentDashboard(User user) {
         List<Project> studentProjects = projectRepository.findProjectsByStudentId(user.getId());
-        Project project = !studentProjects.isEmpty() ? studentProjects.get(0) : projectRepository.findAll().stream().findFirst().orElse(null);
+        Project project = !studentProjects.isEmpty() ? studentProjects.get(0) : null;
 
         List<ProjectGroup> mySubgroups = groupRepository.findSubgroupsByStudentId(user.getId());
         ProjectGroup subgroup = !mySubgroups.isEmpty() ? mySubgroups.get(0) : null;
@@ -46,10 +46,6 @@ public class DashboardService {
             groupMap.put("id", subgroup.getId());
             groupMap.put("groupName", subgroup.getGroupName());
             groupMap.put("groupStatus", subgroup.getStatus().name());
-        } else {
-            groupMap.put("id", 1);
-            groupMap.put("groupName", "Team Alpha");
-            groupMap.put("groupStatus", "ACTIVE");
         }
 
         Map<String, Object> projectMap = new HashMap<>();
@@ -57,19 +53,16 @@ public class DashboardService {
             projectMap.put("id", project.getId());
             projectMap.put("title", project.getTitle());
             projectMap.put("projectStatus", project.getProjectStatus().name());
-        } else {
-            projectMap.put("id", 1);
-            projectMap.put("title", "Campus Management & Project Portal");
-            projectMap.put("projectStatus", "IN_PROGRESS");
         }
 
         Map<String, Object> assignmentMap = new HashMap<>();
-        assignmentMap.put("deadline", project != null && project.getDeadline() != null
-                ? project.getDeadline().format(DateTimeFormatter.ISO_DATE_TIME) : "2026-12-10T23:59:00");
+        if (project != null && project.getDeadline() != null) {
+            assignmentMap.put("deadline", project.getDeadline().format(DateTimeFormatter.ISO_DATE_TIME));
+        }
 
         Map<String, Object> progressMap = new HashMap<>();
-        progressMap.put("percentage", project != null ? project.getProgress() : 40);
-        progressMap.put("nextAction", "UPLOAD_SYNOPSIS");
+        progressMap.put("percentage", project != null ? project.getProgress() : 0);
+        progressMap.put("nextAction", project != null ? "UPLOAD_SYNOPSIS" : "NONE");
 
         long unread = notificationRepository.countByRecipientIdAndIsReadFalse(user.getId());
 
@@ -92,18 +85,40 @@ public class DashboardService {
         List<ProjectGroup> groups = groupRepository.findByTeacherId(user.getId());
         int assignedGroups = groups.size();
 
-        long pendingReviews = submissionRepository.findByStatus(SubmissionStatusType.SUBMITTED).size();
+        long pendingReviews = submissionRepository.findByStatus(SubmissionStatusType.SUBMITTED).stream()
+                .filter(s -> {
+                    ProjectGroup grp = s.getGroup();
+                    if (grp == null) return false;
+                    User t = grp.getTeacher();
+                    if (t == null && grp.getParentGroup() != null) {
+                        t = grp.getParentGroup().getTeacher();
+                    }
+                    return t != null && Objects.equals(t.getId(), user.getId());
+                })
+                .count();
+
         List<ProjectAssignment> assignments = assignmentRepository.findByTeacherId(user.getId());
 
         List<Map<String, Object>> recentSubmissions = new ArrayList<>();
-        submissionRepository.findAll().stream().limit(5).forEach(s -> {
-            Map<String, Object> subMap = new HashMap<>();
-            subMap.put("id", s.getId());
-            subMap.put("title", s.getTitle());
-            subMap.put("status", s.getStatus());
-            subMap.put("submittedAt", s.getSubmittedAt());
-            recentSubmissions.add(subMap);
-        });
+        submissionRepository.findAll().stream()
+                .filter(s -> {
+                    ProjectGroup grp = s.getGroup();
+                    if (grp == null) return false;
+                    User t = grp.getTeacher();
+                    if (t == null && grp.getParentGroup() != null) {
+                        t = grp.getParentGroup().getTeacher();
+                    }
+                    return t != null && Objects.equals(t.getId(), user.getId());
+                })
+                .limit(5)
+                .forEach(s -> {
+                    Map<String, Object> subMap = new HashMap<>();
+                    subMap.put("id", s.getId());
+                    subMap.put("title", s.getTitle());
+                    subMap.put("status", s.getStatus());
+                    subMap.put("submittedAt", s.getSubmittedAt());
+                    recentSubmissions.add(subMap);
+                });
 
         return TeacherDashboardResponse.builder()
                 .teacher(teacherMap)
@@ -144,4 +159,3 @@ public class DashboardService {
                 .build();
     }
 }
-

@@ -4,6 +4,7 @@ import com.AcadConnect.Proj.dto.request.group.CreateGroupRequest;
 import com.AcadConnect.Proj.dto.request.group.CreateSubgroupRequest;
 import com.AcadConnect.Proj.dto.response.GroupResponse;
 import com.AcadConnect.Proj.dto.response.MyGroupResponse;
+import com.AcadConnect.Proj.dto.response.SubgroupMemberResponse;
 import com.AcadConnect.Proj.dto.response.SubgroupResponse;
 import com.AcadConnect.Proj.entity.User;
 import com.AcadConnect.Proj.repository.UserRepository;
@@ -54,6 +55,14 @@ public class GroupController {
         return ResponseEntity.ok(groupService.getGroupById(id));
     }
 
+    @GetMapping({"/api/groups/{id}/members", "/api/v1/groups/{id}/members", "/groups/{id}/members"})
+    public ResponseEntity<List<SubgroupMemberResponse>> getGroupMembers(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.ok(groupService.getGroupMembers(id, getUser(principal)));
+    }
+
     @PostMapping({"/api/groups/{id}/leave", "/api/v1/groups/{id}/leave", "/groups/{id}/leave"})
     public ResponseEntity<Map<String, String>> leaveGroup(
             @PathVariable Long id,
@@ -100,6 +109,16 @@ public class GroupController {
         Long uId = Long.parseLong(userId.replace("user-", "").replace("mem-", ""));
         groupService.removeSubgroupMember(subId, uId, getUser(principal));
         return ResponseEntity.ok(Map.of("message", "Member removed successfully"));
+    }
+
+    @DeleteMapping({"/api/subgroups/{id}", "/api/v1/subgroups/{id}", "/subgroups/{id}"})
+    public ResponseEntity<Void> deleteSubgroup(
+            @PathVariable String id,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        Long subgroupId = Long.parseLong(id.replace("subgroup-", ""));
+        groupService.deleteSubgroup(subgroupId, getUser(principal));
+        return ResponseEntity.noContent().build();
     }
 
     // --- Invite Codes API ---

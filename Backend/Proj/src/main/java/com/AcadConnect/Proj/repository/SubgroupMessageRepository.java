@@ -8,6 +8,7 @@ import java.util.List;
 
 @Repository
 public interface SubgroupMessageRepository extends JpaRepository<SubgroupMessage, Long> {
+    List<SubgroupMessage> findBySenderId(Long senderId);
     List<SubgroupMessage> findByMainGroupIdOrderByCreatedAtDesc(Long mainGroupId);
     List<SubgroupMessage> findBySubgroupIdOrderByCreatedAtDesc(Long subgroupId);
 }

@@ -24,6 +24,29 @@ let announcements: Announcement[] = [...initialAnnouncements];
 let messages: SubgroupMessage[] = [...initialMessages];
 let resources: Resource[] = [...initialResources];
 let notifications = [...initialNotifications];
+let mainGroupMembers = new Map<string, Set<string>>();
+
+for (const subgroup of subgroups) {
+  const memberIds = mainGroupMembers.get(subgroup.mainGroupId) || new Set<string>();
+  for (const member of subgroup.members) {
+    memberIds.add(member.userId);
+  }
+  mainGroupMembers.set(subgroup.mainGroupId, memberIds);
+}
+
+function deleteMockSubgroup(subgroupId: string): boolean {
+  const subgroup = subgroups.find((item) => item.id === subgroupId);
+  if (!subgroup) return false;
+
+  subgroups = subgroups.filter((item) => item.id !== subgroupId);
+  const mainGroup = groups.find((item) => item.id === subgroup.mainGroupId);
+  if (mainGroup) mainGroup.subgroupCount = Math.max(0, mainGroup.subgroupCount - 1);
+  projects = projects.filter((project) => project.subgroupId !== subgroupId);
+  submissions = submissions.filter((submission) => submission.subgroupId !== subgroupId);
+  messages = messages.filter((message) => message.subgroupId !== subgroupId);
+  resources = resources.filter((resource) => resource.subgroupId !== subgroupId);
+  return true;
+}
 
 let currentSessionUser: User | null = users[3]; // Default to student Aarav Sharma on first run
 
@@ -57,6 +80,9 @@ export function setupMockAdapter(axiosInstance: AxiosInstance) {
       if (url === '/auth/login' && method === 'post') {
         const found = users.find((u) => u.email.toLowerCase() === data.email.toLowerCase());
         if (found) {
+          if (found.accountStatus === 'INACTIVE' || found.accountStatus === 'SUSPENDED') {
+            throw { response: { status: 401, data: { message: 'This account is not active' } } };
+          }
           currentSessionUser = found;
           return {
             data: { user: found, token: 'mock-jwt-token-' + found.id },
@@ -183,8 +209,41 @@ export function setupMockAdapter(axiosInstance: AxiosInstance) {
         const code = inviteJoinMatch[1];
         const group = groups.find((g) => g.inviteCode === code);
         if (!group) throw { response: { status: 404, data: { message: 'Invalid code' } } };
-        group.memberCount += 1;
+        const memberIds = mainGroupMembers.get(group.id) || new Set<string>();
+        if (!memberIds.has(authUser.id)) {
+          memberIds.add(authUser.id);
+          group.memberCount += 1;
+        }
+        mainGroupMembers.set(group.id, memberIds);
         return { data: { message: 'Successfully joined group', group }, status: 200, statusText: 'OK', headers: {}, config };
+      }
+
+      const groupMembersMatch = url.match(/^\/groups\/([^/]+)\/members$/);
+      if (groupMembersMatch && method === 'get') {
+        const groupId = groupMembersMatch[1];
+        const group = groups.find((item) => item.id === groupId);
+        if (!group) throw { response: { status: 404, data: { message: 'Group not found' } } };
+        if (
+          !authUser
+          || (authUser.role !== 'ADMIN' && (authUser.role !== 'TEACHER' || group.teacherId !== authUser.id))
+        ) {
+          throw { response: { status: 403, data: { message: 'You do not have permission to view this group' } } };
+        }
+
+        const members = Array.from(mainGroupMembers.get(groupId) || [])
+          .map((userId) => users.find((item) => item.id === userId))
+          .filter((member): member is User =>
+            !!member && member.role === 'STUDENT' && member.accountStatus !== 'INACTIVE' && member.accountStatus !== 'SUSPENDED'
+          )
+          .map((member) => ({
+            id: member.id,
+            userId: member.id,
+            name: member.name,
+            email: member.email,
+            rollNumber: member.rollNumber || '',
+            department: member.department || '',
+          }));
+        return { data: members, status: 200, statusText: 'OK', headers: {}, config };
       }
 
       // Subgroups for group: /groups/{groupId}/subgroups
@@ -202,25 +261,41 @@ export function setupMockAdapter(axiosInstance: AxiosInstance) {
       if (groupSubgroupsMatch && method === 'post') {
         const groupId = groupSubgroupsMatch[1];
         if (!authUser) throw { response: { status: 401, data: { message: 'Unauthorized' } } };
+        if (authUser.role !== 'STUDENT' || !mainGroupMembers.get(groupId)?.has(authUser.id)) {
+          throw { response: { status: 403, data: { message: 'Join the main group before creating a subgroup' } } };
+        }
+        if (subgroups.some((subgroup) => subgroup.creatorId === authUser.id)) {
+          throw { response: { status: 422, data: { message: 'Delete your existing subgroup before creating another one' } } };
+        }
 
-        // Max 3 members check
-        const memberEmails: string[] = [authUser.email];
-        if (data.memberEmail1?.trim()) memberEmails.push(data.memberEmail1.trim());
-        if (data.memberEmail2?.trim()) memberEmails.push(data.memberEmail2.trim());
+        const submittedEmails = [authUser.email];
+        if (data.memberEmail1?.trim()) submittedEmails.push(data.memberEmail1.trim());
+        if (data.memberEmail2?.trim()) submittedEmails.push(data.memberEmail2.trim());
+        if (Array.isArray(data.memberEmails)) submittedEmails.push(...data.memberEmails.filter((email: unknown): email is string => typeof email === 'string'));
+        const memberEmails = Array.from(new Set(submittedEmails.map((email) => email.trim().toLowerCase())));
 
         if (memberEmails.length > 3) {
           throw { response: { status: 400, data: { message: 'Maximum 3 students permitted per subgroup' } } };
         }
 
         const membersList = memberEmails.map((email, idx) => {
-          const found = users.find((u) => u.email.toLowerCase() === email.toLowerCase());
+          const found = users.find((u) => u.email.toLowerCase() === email);
+          if (
+            !found
+            || found.role !== 'STUDENT'
+            || found.accountStatus === 'INACTIVE'
+            || found.accountStatus === 'SUSPENDED'
+            || !mainGroupMembers.get(groupId)?.has(found.id)
+          ) {
+            throw { response: { status: 422, data: { message: 'All subgroup members must be active students in the main group' } } };
+          }
           return {
             id: 'mem-' + Date.now() + '-' + idx,
-            userId: found?.id || 'guest-' + idx,
-            name: found?.name || email.split('@')[0],
+            userId: found.id,
+            name: found.name,
             email: email,
-            rollNumber: found?.rollNumber || `21CSE0${10 + idx}`,
-            department: found?.department || 'CSE',
+            rollNumber: found.rollNumber || `21CSE0${10 + idx}`,
+            department: found.department || 'CSE',
             joinedAt: new Date().toISOString(),
           };
         });
@@ -244,6 +319,40 @@ export function setupMockAdapter(axiosInstance: AxiosInstance) {
         return { data: newSubgroup, status: 201, statusText: 'Created', headers: {}, config };
       }
 
+      const subgroupMemberRemovalMatch = url.match(/^\/subgroups\/([^/]+)\/members\/([^/]+)$/);
+      if (subgroupMemberRemovalMatch && method === 'delete') {
+        const [, subgroupId, memberId] = subgroupMemberRemovalMatch;
+        const subgroup = subgroups.find((item) => item.id === subgroupId);
+        if (!subgroup) {
+          throw { response: { status: 404, data: { message: 'Subgroup not found' } } };
+        }
+        if (!authUser || subgroup.creatorId !== authUser.id) {
+          throw { response: { status: 403, data: { message: 'Only the subgroup leader can remove members' } } };
+        }
+        const member = subgroup.members.find((item) => item.userId === memberId);
+        if (!member) {
+          throw { response: { status: 404, data: { message: 'Subgroup member not found' } } };
+        }
+        if (member.userId === subgroup.creatorId) {
+          throw { response: { status: 422, data: { message: 'The subgroup leader cannot remove themselves' } } };
+        }
+        subgroup.members = subgroup.members.filter((item) => item.userId !== memberId);
+        if (subgroup.members.length === 0) deleteMockSubgroup(subgroupId);
+        return { data: { message: 'Member removed successfully' }, status: 200, statusText: 'OK', headers: {}, config };
+      }
+
+      const subgroupDeletionMatch = url.match(/^\/subgroups\/([^/]+)$/);
+      if (subgroupDeletionMatch && method === 'delete') {
+        const subgroupId = subgroupDeletionMatch[1];
+        const subgroup = subgroups.find((item) => item.id === subgroupId);
+        if (!subgroup) throw { response: { status: 404, data: { message: 'Subgroup not found' } } };
+        if (!authUser || authUser.id !== subgroup.creatorId) {
+          throw { response: { status: 403, data: { message: 'Only the subgroup leader can delete the subgroup' } } };
+        }
+        deleteMockSubgroup(subgroupId);
+        return { data: undefined, status: 204, statusText: 'No Content', headers: {}, config };
+      }
+
       // Subgroup details: /subgroups/{id}
       const singleSubgroupMatch = url.match(/^\/subgroups\/([^/]+)$/);
       if (singleSubgroupMatch && method === 'get') {
@@ -261,11 +370,19 @@ export function setupMockAdapter(axiosInstance: AxiosInstance) {
       const groupLeaveMatch = url.match(/^\/groups\/([^/]+)\/leave$/);
       if (groupLeaveMatch && method === 'post') {
         if (!authUser) throw { response: { status: 401, data: { message: 'Unauthorized' } } };
+        const groupId = groupLeaveMatch[1];
         // Remove student from any subgroup
         subgroups = subgroups.map((s) => ({
           ...s,
-          members: s.members.filter((m) => m.userId !== authUser.id),
+          members: s.mainGroupId === groupId
+            ? s.members.filter((m) => m.userId !== authUser.id)
+            : s.members,
         }));
+        const emptySubgroups = subgroups
+          .filter((subgroup) => subgroup.mainGroupId === groupId && subgroup.members.length === 0)
+          .map((subgroup) => subgroup.id);
+        for (const subgroupId of emptySubgroups) deleteMockSubgroup(subgroupId);
+        mainGroupMembers.get(groupId)?.delete(authUser.id);
         return { data: { message: 'Successfully left the group' }, status: 200, statusText: 'OK', headers: {}, config };
       }
 
@@ -595,12 +712,66 @@ export function setupMockAdapter(axiosInstance: AxiosInstance) {
       if (url === '/admin/users' && method === 'get') {
         return { data: users, status: 200, statusText: 'OK', headers: {}, config };
       }
+      const userDeletionMatch = url.match(/^\/admin\/users\/([^/]+)$/);
+      if (userDeletionMatch && method === 'delete') {
+        if (authUser?.role !== 'ADMIN') {
+          throw { response: { status: 403, data: { message: 'Only administrators can delete users' } } };
+        }
+        const targetId = userDeletionMatch[1];
+        const target = users.find((item) => item.id === targetId);
+        if (!target) {
+          throw { response: { status: 404, data: { message: 'User not found' } } };
+        }
+        if (target.role === 'ADMIN') {
+          throw { response: { status: 422, data: { message: 'Administrator accounts cannot be removed here' } } };
+        }
+        const removedMainGroupIds = new Set(groups.filter((group) => group.teacherId === targetId).map((group) => group.id));
+        const removedSubgroupIds = new Set(
+          subgroups
+            .filter((subgroup) => subgroup.creatorId === targetId || removedMainGroupIds.has(subgroup.mainGroupId))
+            .map((subgroup) => subgroup.id)
+        );
+        users = users.filter((item) => item.id !== targetId);
+        subgroups = subgroups
+          .filter((subgroup) => !removedSubgroupIds.has(subgroup.id))
+          .map((subgroup) => ({
+            ...subgroup,
+            members: subgroup.members.filter((member) => member.userId !== targetId),
+          }));
+        groups = groups.filter((group) => !removedMainGroupIds.has(group.id));
+        projects = projects.filter((project) => !project.subgroupId || !removedSubgroupIds.has(project.subgroupId));
+        submissions = submissions.filter((submission) =>
+          !removedSubgroupIds.has(submission.subgroupId)
+          && !submission.members?.some((member) => member.userId === targetId)
+        );
+        assignments = assignments.filter((assignment) => !removedMainGroupIds.has(assignment.mainGroupId));
+        announcements = announcements.filter((announcement) =>
+          announcement.authorId !== targetId && !removedMainGroupIds.has(announcement.mainGroupId)
+        );
+        resources = resources.filter((resource) =>
+          resource.sharedById !== targetId
+          && !removedMainGroupIds.has(resource.mainGroupId)
+          && (!resource.subgroupId || !removedSubgroupIds.has(resource.subgroupId))
+        );
+        messages = messages.filter((message) =>
+          message.senderId !== targetId
+          && !removedMainGroupIds.has(message.mainGroupId)
+          && !removedSubgroupIds.has(message.subgroupId)
+        );
+        notifications = notifications.filter((notification) => notification.userId !== targetId);
+        for (const [mainGroupId, memberIds] of mainGroupMembers) {
+          memberIds.delete(targetId);
+          if (removedMainGroupIds.has(mainGroupId)) mainGroupMembers.delete(mainGroupId);
+        }
+        return { data: undefined, status: 204, statusText: 'No Content', headers: {}, config };
+      }
       if (url === '/admin/users' && method === 'post') {
         const newUser: User = {
           id: 'user-' + (users.length + 1),
           name: data.name,
           email: data.email,
           role: data.role || 'STUDENT',
+          accountStatus: 'ACTIVE',
           department: data.department,
           rollNumber: data.rollNumber,
           createdAt: new Date().toISOString(),

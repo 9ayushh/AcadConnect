@@ -83,17 +83,17 @@ export const AdminDashboard: React.FC = () => {
         />
         <StatCard
           label="Active Groups"
-          value={groups?.length || 2}
+          value={groups?.length ?? 0}
           icon={<Building2 className="w-5 h-5 text-indigo-600" />}
         />
         <StatCard
           label="Capstone Projects"
-          value={projects?.length || 3}
+          value={projects?.length ?? 0}
           icon={<FolderGit2 className="w-5 h-5 text-indigo-600" />}
         />
         <StatCard
           label="Submissions"
-          value={submissions?.length || 3}
+          value={submissions?.length ?? 0}
           icon={<FileCheck2 className="w-5 h-5 text-indigo-600" />}
         />
         <StatCard

@@ -8,10 +8,16 @@ import toast from 'react-hot-toast';
 interface GroupCardProps {
   group: MainGroup;
   onOpen?: () => void;
+  onShowStudents?: () => void;
   showActions?: boolean;
 }
 
-export const GroupCard: React.FC<GroupCardProps> = ({ group, onOpen, showActions = true }) => {
+export const GroupCard: React.FC<GroupCardProps> = ({
+  group,
+  onOpen,
+  onShowStudents,
+  showActions = true,
+}) => {
   const [copied, setCopied] = useState(false);
 
   const handleCopyInvite = (e: React.MouseEvent) => {
@@ -53,10 +59,25 @@ export const GroupCard: React.FC<GroupCardProps> = ({ group, onOpen, showActions
       {/* Meta indicators */}
       <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
         <div className="flex items-center gap-4">
-          <span className="flex items-center gap-1.5">
-            <Users className="w-3.5 h-3.5 text-slate-400" />
-            <strong>{group.memberCount}</strong> students
-          </span>
+          {onShowStudents ? (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onShowStudents();
+              }}
+              className="flex items-center gap-1.5 rounded px-1 py-0.5 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              aria-label={`View ${group.memberCount} students in ${group.name}`}
+            >
+              <Users className="w-3.5 h-3.5 text-slate-400" />
+              <strong>{group.memberCount}</strong> students
+            </button>
+          ) : (
+            <span className="flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-slate-400" />
+              <strong>{group.memberCount}</strong> students
+            </span>
+          )}
           <span className="flex items-center gap-1.5">
             <FolderGit2 className="w-3.5 h-3.5 text-slate-400" />
             <strong>{group.subgroupCount}</strong> subgroups

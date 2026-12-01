@@ -5,6 +5,7 @@ import { PageHeader } from '../../components/common/PageHeader';
 import { DataTable, Column } from '../../components/common/DataTable';
 import { User } from '../../types';
 import { Mail, Hash } from 'lucide-react';
+import { DeleteUserAction } from '../../components/admin/DeleteUserAction';
 
 export const AdminStudentsPage: React.FC = () => {
   const { data: users, isLoading } = useQuery({
@@ -49,6 +50,25 @@ export const AdminStudentsPage: React.FC = () => {
       key: 'yearSemester',
       header: 'Year / Semester',
       render: (u) => <span className="text-xs text-slate-500">{u.yearSemester || '4th Year'}</span>,
+    },
+    {
+      key: 'accountStatus',
+      header: 'Account Status',
+      render: (u) => {
+        const status = u.accountStatus || 'ACTIVE';
+        return (
+          <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+            status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
+          }`}>
+            {status}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      render: (u) => <DeleteUserAction user={u} />,
     },
   ];
 

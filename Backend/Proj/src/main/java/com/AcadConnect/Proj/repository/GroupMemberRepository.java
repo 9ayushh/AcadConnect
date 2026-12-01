@@ -11,8 +11,10 @@ import java.util.Optional;
 @Repository
 public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> {
     List<GroupMember> findByGroupId(Long groupId);
+    List<GroupMember> findByGroupIdAndMembershipStatus(Long groupId, MembershipStatus status);
     List<GroupMember> findByStudentId(Long studentId);
     Optional<GroupMember> findByGroupIdAndStudentId(Long groupId, Long studentId);
+    boolean existsByGroupIdAndMembershipStatus(Long groupId, MembershipStatus status);
     boolean existsByGroupIdAndStudentIdAndMembershipStatus(Long groupId, Long studentId, MembershipStatus status);
 }
 

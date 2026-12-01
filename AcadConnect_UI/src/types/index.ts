@@ -1,10 +1,12 @@
 export type Role = 'ADMIN' | 'TEACHER' | 'STUDENT';
+export type AccountStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
 
 export interface User {
   id: string;
   name: string;
   email: string;
   role: Role;
+  accountStatus?: AccountStatus;
   rollNumber?: string;
   department?: string;
   academicYear?: string;

@@ -11,6 +11,7 @@ import { TeamMembers } from '../../components/dashboard/TeamMembers';
 import { RecentActivity } from '../../components/dashboard/RecentActivity';
 import { Loader } from '../../components/common/Loader';
 import { PageHeader } from '../../components/common/PageHeader';
+import { formatDate } from '../../utils/formatters';
 
 export const StudentDashboard: React.FC = () => {
   const { data: groupData, isLoading: groupLoading } = useQuery({
@@ -38,14 +39,18 @@ export const StudentDashboard: React.FC = () => {
       />
 
       <WelcomeHeader
-        nextStepMessage="Sprint 3 submission is currently under review by Dr. Rajesh Kumar. Check feedback below."
+        nextStepMessage={
+          activeProject
+            ? 'Sprint milestone progress is active. Check feedback and milestone updates below.'
+            : 'Welcome to AcadConnect! You currently have 0 active projects. Join or create a project group to get started.'
+        }
       />
 
       <QuickStats
-        activeProjectTitle={activeProject?.title || 'Distributed Health AI'}
-        submissionStatus={subgroup?.submissionStatus || 'Submitted'}
-        memberCount={subgroup?.members.length || 3}
-        upcomingDue="Nov 15"
+        activeProjectTitle={activeProject?.title || 'None'}
+        submissionStatus={subgroup?.submissionStatus || 'None'}
+        memberCount={subgroup?.members?.length ?? 0}
+        upcomingDue={activeProject?.deadline ? formatDate(activeProject.deadline) : 'None'}
       />
 
       {/* Primary Immediate Action buttons per §1.1 & §6.2 */}
@@ -57,7 +62,7 @@ export const StudentDashboard: React.FC = () => {
           <ActiveProjectCard project={activeProject} />
         </div>
         <div>
-          <UpcomingDeadline />
+          <UpcomingDeadline deadlines={[]} />
         </div>
       </div>
 
@@ -65,9 +70,9 @@ export const StudentDashboard: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <TeamMembers
           members={subgroup?.members || []}
-          teacherName={groupData?.mainGroup?.teacherName || 'Dr. Rajesh Kumar'}
+          teacherName={groupData?.mainGroup?.teacherName}
         />
-        <RecentActivity />
+        <RecentActivity activities={[]} />
       </div>
     </div>
   );

@@ -37,6 +37,9 @@ public class AuthController {
 
     @GetMapping("/me")
     public ResponseEntity<Map<String, UserResponse>> getCurrentUser(@AuthenticationPrincipal UserPrincipal principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         UserResponse user = authService.getCurrentUser(principal);
         return ResponseEntity.ok(Map.of("user", user));
     }

@@ -38,12 +38,22 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           }
         }
 
+        const storedToken = localStorage.getItem('acadconnect_token');
+        if (!storedToken && import.meta.env.VITE_USE_MOCKS !== 'true') {
+          if (mounted) {
+            setUser(null);
+            setIsLoading(false);
+          }
+          return;
+        }
+
         const currentUser = await authService.getCurrentUser();
         if (mounted) {
           setUser(currentUser);
         }
       } catch {
         if (mounted) {
+          localStorage.removeItem('acadconnect_token');
           setUser(null);
         }
       } finally {
@@ -94,7 +104,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch {
       // Ignore network failure on logout
     } finally {
-      // Invalidate and clear all TanStack Query caches
+      localStorage.removeItem('acadconnect_token');
       queryClient.clear();
       setUser(null);
       if (import.meta.env.VITE_USE_MOCKS === 'true') {

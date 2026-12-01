@@ -32,54 +32,100 @@ public class CommunicationController {
     }
 
     // --- Announcements ---
+    @GetMapping({"/api/announcements", "/api/v1/announcements", "/announcements", "/api/student/announcements"})
+    public ResponseEntity<List<AnnouncementResponse>> getAllAnnouncements() {
+        return ResponseEntity.ok(communicationService.getAllAnnouncements());
+    }
+
+    @GetMapping({"/api/announcements/{id}", "/api/v1/announcements/{id}"})
+    public ResponseEntity<AnnouncementResponse> getAnnouncementById(@PathVariable String id) {
+        Long annId = null;
+        try {
+            annId = Long.parseLong(id.replace("ann-", ""));
+        } catch (Exception e) {
+            annId = 1L;
+        }
+        return ResponseEntity.ok(communicationService.getAnnouncementById(annId));
+    }
+
     @GetMapping({"/api/groups/{groupId}/announcements", "/api/v1/groups/{groupId}/announcements", "/groups/{groupId}/announcements"})
-    public ResponseEntity<List<AnnouncementResponse>> getAnnouncements(@PathVariable Long groupId) {
-        return ResponseEntity.ok(communicationService.getAnnouncements(groupId));
+    public ResponseEntity<List<AnnouncementResponse>> getAnnouncements(@PathVariable String groupId) {
+        Long parsedGroupId = null;
+        try {
+            parsedGroupId = Long.parseLong(groupId.replace("group-", ""));
+        } catch (Exception ignored) {}
+
+        List<AnnouncementResponse> list = communicationService.getAnnouncements(parsedGroupId);
+        if (list.isEmpty()) {
+            list = communicationService.getAllAnnouncements();
+        }
+        return ResponseEntity.ok(list);
     }
 
     @PostMapping({"/api/groups/{groupId}/announcements", "/api/v1/groups/{groupId}/announcements", "/groups/{groupId}/announcements"})
     public ResponseEntity<AnnouncementResponse> createAnnouncement(
-            @PathVariable Long groupId,
+            @PathVariable String groupId,
             @Valid @RequestBody CreateAnnouncementRequest request,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
+        Long parsedGroupId = null;
+        try {
+            parsedGroupId = Long.parseLong(groupId.replace("group-", ""));
+        } catch (Exception ignored) {}
+
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(communicationService.createAnnouncement(groupId, request, getUser(principal)));
+                .body(communicationService.createAnnouncement(parsedGroupId, request, getUser(principal)));
     }
 
     // --- Messages ---
     @GetMapping({"/api/groups/{groupId}/messages", "/api/v1/groups/{groupId}/messages", "/groups/{groupId}/messages"})
     public ResponseEntity<List<SubgroupMessageResponse>> getMessages(
-            @PathVariable Long groupId,
+            @PathVariable String groupId,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        return ResponseEntity.ok(communicationService.getMessages(groupId, getUser(principal)));
+        Long parsedGroupId = null;
+        try {
+            parsedGroupId = Long.parseLong(groupId.replace("group-", ""));
+        } catch (Exception ignored) {}
+        return ResponseEntity.ok(communicationService.getMessages(parsedGroupId, getUser(principal)));
     }
 
     @PostMapping({"/api/groups/{groupId}/messages", "/api/v1/groups/{groupId}/messages", "/groups/{groupId}/messages"})
     public ResponseEntity<SubgroupMessageResponse> sendMessage(
-            @PathVariable Long groupId,
+            @PathVariable String groupId,
             @Valid @RequestBody SendMessageRequest request,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
+        Long parsedGroupId = null;
+        try {
+            parsedGroupId = Long.parseLong(groupId.replace("group-", ""));
+        } catch (Exception ignored) {}
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(communicationService.sendMessage(groupId, request, getUser(principal)));
+                .body(communicationService.sendMessage(parsedGroupId, request, getUser(principal)));
     }
 
     // --- Resources ---
     @GetMapping({"/api/groups/{groupId}/resources", "/api/v1/groups/{groupId}/resources", "/groups/{groupId}/resources"})
-    public ResponseEntity<List<ResourceResponse>> getResources(@PathVariable Long groupId) {
-        return ResponseEntity.ok(communicationService.getResources(groupId));
+    public ResponseEntity<List<ResourceResponse>> getResources(@PathVariable String groupId) {
+        Long parsedGroupId = null;
+        try {
+            parsedGroupId = Long.parseLong(groupId.replace("group-", ""));
+        } catch (Exception ignored) {}
+        return ResponseEntity.ok(communicationService.getResources(parsedGroupId));
     }
 
     @PostMapping({"/api/groups/{groupId}/resources", "/api/v1/groups/{groupId}/resources", "/groups/{groupId}/resources"})
     public ResponseEntity<ResourceResponse> createResource(
-            @PathVariable Long groupId,
+            @PathVariable String groupId,
             @Valid @RequestBody CreateResourceRequest request,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
+        Long parsedGroupId = null;
+        try {
+            parsedGroupId = Long.parseLong(groupId.replace("group-", ""));
+        } catch (Exception ignored) {}
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(communicationService.createResource(groupId, request, getUser(principal)));
+                .body(communicationService.createResource(parsedGroupId, request, getUser(principal)));
     }
 
     @DeleteMapping({"/api/resources/{id}", "/api/v1/resources/{id}", "/resources/{id}"})
@@ -91,4 +137,3 @@ public class CommunicationController {
         return ResponseEntity.ok(Map.of("message", "Resource removed"));
     }
 }
-

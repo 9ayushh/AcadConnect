@@ -8,12 +8,15 @@ import { CreateGroupModal } from '../../components/group/CreateGroupModal';
 import { InviteLinkBox } from '../../components/group/InviteLinkBox';
 import { Button } from '../../components/common/Button';
 import { Loader } from '../../components/common/Loader';
+import { Modal } from '../../components/common/Modal';
 import { Plus, Users, FolderGit2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export const TeacherGroupsPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isGroupDetailsOpen, setIsGroupDetailsOpen] = useState(false);
+  const [isStudentsModalOpen, setIsStudentsModalOpen] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<string>('group-1');
 
   const { data: groups, isLoading: groupsLoading } = useQuery({
@@ -26,7 +29,13 @@ export const TeacherGroupsPage: React.FC = () => {
   const { data: subgroups, isLoading: subsLoading } = useQuery({
     queryKey: ['groupSubgroups', activeGroup?.id],
     queryFn: () => groupService.getGroupSubgroups(activeGroup?.id || 'group-1'),
-    enabled: !!activeGroup?.id,
+    enabled: !!activeGroup?.id && isGroupDetailsOpen,
+  });
+
+  const { data: groupStudents, isLoading: studentsLoading } = useQuery({
+    queryKey: ['groupStudents', activeGroup?.id],
+    queryFn: () => groupService.getGroupMembers(activeGroup?.id || ''),
+    enabled: !!activeGroup?.id && isStudentsModalOpen,
   });
 
   const createGroupMutation = useMutation({
@@ -67,7 +76,10 @@ export const TeacherGroupsPage: React.FC = () => {
           <button
             key={g.id}
             type="button"
-            onClick={() => setSelectedGroupId(g.id)}
+            onClick={() => {
+              setSelectedGroupId(g.id);
+              setIsGroupDetailsOpen(false);
+            }}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
               activeGroup?.id === g.id
                 ? 'bg-indigo-600 text-white shadow-xs'
@@ -83,15 +95,29 @@ export const TeacherGroupsPage: React.FC = () => {
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-4">
-              <GroupCard group={activeGroup} showActions={false} />
+              <GroupCard
+                group={activeGroup}
+                showActions={false}
+                onOpen={() => setIsGroupDetailsOpen(true)}
+                onShowStudents={() => setIsStudentsModalOpen(true)}
+              />
             </div>
             <div>
               <InviteLinkBox inviteCode={activeGroup.inviteCode} groupName={activeGroup.name} />
             </div>
           </div>
 
-          {/* Subgroups in this Main Group */}
-          <div>
+          {isGroupDetailsOpen ? (
+            <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  {activeGroup.name}: group details and subgroups
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Active student membership and project subgroups for this main group.
+                </p>
+              </div>
+
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="text-base font-bold text-slate-900">
@@ -108,9 +134,9 @@ export const TeacherGroupsPage: React.FC = () => {
 
             {subsLoading ? (
               <Loader label="Loading subgroups..." />
-            ) : (
+            ) : subgroups?.length ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {subgroups?.map((sg) => (
+                {subgroups.map((sg) => (
                   <SubgroupCard
                     key={sg.id}
                     subgroup={sg}
@@ -119,10 +145,56 @@ export const TeacherGroupsPage: React.FC = () => {
                   />
                 ))}
               </div>
+            ) : (
+              <div className="rounded-lg border border-dashed border-slate-300 p-6 text-center">
+                <FolderGit2 className="mx-auto h-6 w-6 text-slate-400" />
+                <p className="mt-2 text-sm font-medium text-slate-700">No subgroups yet</p>
+                <p className="mt-1 text-xs text-slate-500">Student subgroups will appear here after they are created.</p>
+              </div>
             )}
-          </div>
+            </section>
+          ) : (
+            <div className="rounded-xl border border-dashed border-indigo-200 bg-indigo-50/50 p-5 text-sm text-indigo-800">
+              Select a main group card to view its group details and subgroups.
+            </div>
+          )}
         </div>
       )}
+
+      <Modal
+        isOpen={isStudentsModalOpen}
+        onClose={() => setIsStudentsModalOpen(false)}
+        title={`${activeGroup?.name || 'Group'} students`}
+        description={`${groupStudents?.length ?? activeGroup?.memberCount ?? 0} active students`}
+        maxWidth="lg"
+      >
+        {studentsLoading ? (
+          <Loader label="Loading group students..." />
+        ) : groupStudents?.length ? (
+          <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+            {groupStudents.map((student) => (
+              <div
+                key={student.userId}
+                className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 p-3"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-slate-900">{student.name}</p>
+                  <p className="truncate text-xs text-slate-500">{student.email}</p>
+                </div>
+                <div className="shrink-0 text-right text-xs text-slate-600">
+                  {student.rollNumber && <p>{student.rollNumber}</p>}
+                  {student.department && <p>{student.department}</p>}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="py-6 text-center">
+            <Users className="mx-auto h-7 w-7 text-slate-400" />
+            <p className="mt-2 text-sm font-medium text-slate-700">No active students in this group</p>
+          </div>
+        )}
+      </Modal>
 
       {/* Create Group Modal */}
       <CreateGroupModal

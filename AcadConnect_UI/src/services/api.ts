@@ -15,6 +15,15 @@ export const api = axios.create({
 // Setup Mock Adapter if mock mode enabled (or fallback in dev)
 setupMockAdapter(api);
 
+// Request interceptor to attach Bearer token from localStorage
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('acadconnect_token');
+  if (token && config.headers) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
 // Response error handler interceptor
 api.interceptors.response.use(
   (response) => response,
@@ -25,9 +34,9 @@ api.interceptors.response.use(
       errors: error.response?.data?.errors,
     };
 
-    // If 401 and not on login page, can notify or redirect
-    if (error.response?.status === 401 && !window.location.pathname.includes('/login')) {
-      // In-memory session handles redirection
+    // If 401, remove stored token
+    if (error.response?.status === 401) {
+      localStorage.removeItem('acadconnect_token');
     }
 
     return Promise.reject(formattedError);
